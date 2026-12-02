@@ -1,0 +1,1858 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Tappy — Daily Expense Tracker</title>
+
+  <!-- iOS Home Screen & PWA Meta Tags -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Tappy" />
+  <meta name="theme-color" content="#FAFAFA" id="themeColorMeta" />
+  <meta name="description" content="Minimalist, privacy-first daily expense tracker with instant keypad logging and iPhone Back Tap support." />
+
+  <!-- Embedded SVG App Icon for Apple Touch Icon -->
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2318181B'/%3E%3Cstop offset='100%25' stop-color='%2327272A'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='512' height='512' rx='112' fill='url(%23g)'/%3E%3Ccircle cx='256' cy='256' r='164' fill='none' stroke='%2310B981' stroke-width='20' stroke-dasharray='820 200' stroke-linecap='round'/%3E%3Ctext x='256' y='318' font-family='-apple-system,BlinkMacSystemFont,sans-serif' font-size='185' font-weight='800' fill='%23FFFFFF' text-anchor='middle'%3E%E2%82%B9%3C/text%3E%3C/svg%3E" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'SF Pro Display', 'Segoe UI', 'Roboto', 'sans-serif'],
+          },
+          colors: {
+            oled: '#000000',
+            oledCard: '#111113',
+            oledElevated: '#1C1C1F',
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    /* Custom minimalist iOS-inspired utilities & touch refinements */
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      height: 100%;
+      overscroll-behavior-y: none;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    /* Safe Area Insets for iPhone Notch / Dynamic Island & Home Indicator */
+    .safe-top {
+      padding-top: max(12px, env(safe-area-inset-top));
+    }
+    .safe-bottom {
+      padding-bottom: max(14px, env(safe-area-inset-bottom));
+    }
+
+    /* Tactile Keypad Press Animation */
+    .key-btn {
+      transition: transform 0.08s cubic-bezier(0.2, 0, 0, 1), background-color 0.12s ease;
+      user-select: none;
+    }
+    .key-btn:active {
+      transform: scale(0.93);
+    }
+
+    /* Hide Scrollbars cleanly while allowing touch scrolling */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Subtle Modal & Toast Animations */
+    @keyframes slideUp {
+      from { transform: translateY(100%); opacity: 0.6; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: scale(0.97); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    @keyframes pulsePop {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.04); }
+      100% { transform: scale(1); }
+    }
+
+    .animate-slide-up {
+      animation: slideUp 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.2s ease-out forwards;
+    }
+    .animate-pop {
+      animation: pulsePop 0.24s ease-out;
+    }
+  </style>
+</head>
+<body class="bg-[#FAFAFA] text-zinc-900 dark:bg-oled dark:text-zinc-100 antialiased selection:bg-emerald-500/20">
+
+  <!-- Main Mobile App Shell (Centered max-w-md on larger viewports for authentic iOS PWA feel) -->
+  <div id="app" class="mx-auto flex h-[100dvh] max-w-md flex-col justify-between bg-[#FAFAFA] dark:bg-oled relative overflow-hidden sm:border-x sm:border-zinc-200/80 dark:sm:border-zinc-800/80">
+
+    <!-- Top Compact Status Header -->
+    <header class="safe-top px-5 pb-2 flex items-center justify-between shrink-0 z-10">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-[11px] bg-zinc-900 dark:bg-zinc-100 flex items-center justify-center shadow-sm">
+          <span class="text-white dark:text-zinc-900 font-extrabold text-base tracking-tight">₹</span>
+        </div>
+        <div>
+          <h1 class="text-[17px] font-bold tracking-tight leading-none">Tappy</h1>
+          <p id="headerCycleLabel" class="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mt-0.5">Cycle: 1 Dec – 31 Dec</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- Quick Back Tap Shortcut Trigger -->
+        <button onclick="openShortcutModal()" title="iPhone Back Tap & Shortcuts"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-white dark:bg-oledCard border border-zinc-200/90 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 shadow-xs active:scale-95 transition">
+          <svg class="w-3.5 h-3.5 text-emerald-500" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+          </svg>
+          <span>Back Tap</span>
+        </button>
+
+        <!-- Quick Theme Toggle -->
+        <button onclick="toggleTheme()" aria-label="Toggle Theme"
+          class="w-8 h-8 rounded-full flex items-center justify-center bg-white dark:bg-oledCard border border-zinc-200/90 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 active:scale-95 transition">
+          <svg id="sunIcon" class="w-4 h-4 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+          <svg id="moonIcon" class="w-4 h-4 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- =================================================================== -->
+    <!-- TAB 1: INSTANT KEYPAD-FIRST LOG SCREEN (DEFAULT)                    -->
+    <!-- =================================================================== -->
+    <main id="tab-log" class="flex-1 flex flex-col justify-between px-4 pb-2 overflow-y-auto no-scrollbar">
+
+      <!-- Compact Cycle Budget Pill Bar -->
+      <div onclick="switchTab('analytics')" class="cursor-pointer rounded-[20px] bg-white dark:bg-oledCard border border-zinc-200/80 dark:border-zinc-800/90 px-4 py-2.5 shadow-2xs active:scale-[0.99] transition shrink-0">
+        <div class="flex items-center justify-between text-xs mb-1.5">
+          <div class="flex items-center gap-1.5">
+            <span class="font-medium text-zinc-500 dark:text-zinc-400">Spent</span>
+            <span id="logSpentText" class="font-bold text-zinc-900 dark:text-white">₹0</span>
+            <span class="text-zinc-400 dark:text-zinc-600">/</span>
+            <span id="logBudgetText" class="font-medium text-zinc-500 dark:text-zinc-400">₹15,000</span>
+          </div>
+          <div class="flex items-center gap-1">
+            <span id="logRemainingBadge" class="font-semibold text-emerald-600 dark:text-emerald-400">₹15,000 left</span>
+          </div>
+        </div>
+        <div class="w-full h-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-full overflow-hidden">
+          <div id="logBudgetBar" class="h-full bg-zinc-900 dark:bg-emerald-400 rounded-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Amount Display + Credit/Refund Mode Pill -->
+      <div class="flex flex-col items-center justify-center my-auto py-1 shrink-0">
+        <!-- Expense vs Credit Toggle Pill -->
+        <button id="creditToggleBtn" onclick="toggleCreditMode()"
+          class="mb-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all bg-zinc-100 dark:bg-oledElevated text-zinc-600 dark:text-zinc-300 border border-transparent">
+          <span id="creditDot" class="w-2 h-2 rounded-full bg-zinc-400"></span>
+          <span id="creditLabel">Expense</span>
+          <span class="text-[10px] opacity-60">• Tap for Credit/Refund</span>
+        </button>
+
+        <!-- Crisp INR Amount Readout -->
+        <div id="amountDisplayWrapper" class="flex items-baseline justify-center tracking-tight select-none transition-colors duration-150">
+          <span id="currencyPrefix" class="text-3xl sm:text-4xl font-bold text-zinc-400 dark:text-zinc-500 mr-1">₹</span>
+          <span id="amountDisplay" class="text-5xl sm:text-[54px] font-extrabold tracking-tight text-zinc-900 dark:text-white leading-none">0</span>
+        </div>
+
+        <!-- Optional Note Input -->
+        <div class="mt-2 w-full max-w-[260px]">
+          <input id="noteInput" type="text" maxlength="48" placeholder="Add note (e.g., Cold brew, Auto, Eggs)"
+            class="w-full text-center text-[13px] font-medium bg-transparent border-b border-zinc-200 dark:border-zinc-800 focus:border-zinc-900 dark:focus:border-emerald-400 py-1 px-2 text-zinc-800 dark:text-zinc-200 placeholder-zinc-400 dark:placeholder-zinc-600 focus:outline-none transition" />
+        </div>
+      </div>
+
+      <!-- Category Horizontal Selector + Date Pills + Tactile Keypad -->
+      <div class="space-y-2.5 shrink-0">
+
+        <!-- Horizontal Emoji Category Strip -->
+        <div>
+          <div id="categoryStrip" class="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+            <!-- Populated dynamically via JS -->
+          </div>
+        </div>
+
+        <!-- Quick Date Selector Pills (Today, Yesterday, Pick Date) -->
+        <div class="flex items-center justify-between gap-1.5">
+          <div class="flex items-center gap-1.5 flex-1">
+            <button type="button" onclick="setQuickDate('today')" id="datePill-today"
+              class="date-pill flex-1 py-1.5 px-2.5 rounded-xl text-xs font-semibold transition border">
+              Today
+            </button>
+            <button type="button" onclick="setQuickDate('yesterday')" id="datePill-yesterday"
+              class="date-pill flex-1 py-1.5 px-2.5 rounded-xl text-xs font-semibold transition border">
+              Yesterday
+            </button>
+            <label for="customDateInput" id="datePill-custom"
+              class="date-pill flex-1 py-1.5 px-2.5 rounded-xl text-xs font-semibold transition border text-center cursor-pointer truncate">
+              <span id="customDateLabel">Pick Date</span>
+            </label>
+            <input type="date" id="customDateInput" class="sr-only" onchange="handleCustomDateChange(this.value)" />
+          </div>
+        </div>
+
+        <!-- Custom Tactile Numeric Keypad (0-9, Decimal, Backspace) -->
+        <div class="grid grid-cols-3 gap-1.5 select-none">
+          <button type="button" onclick="pressKey('1')" class="key-btn h-12 sm:h-[52px] rounded-2xl bg-white dark:bg-oledCard border border-zinc-200/70 dark:border-zinc-800/90 text-xl font-bold text-zinc-900 dark:text-white shadow-2xs">1</button>
+          <button type="button" onclick="pressKey('2')" class="key-btn h-12 sm:h-[52px] rounded-2xl bg-white dark:bg-oledCard border border-zinc-200/70 dark:border-zinc-800/90 text-xl font-bold text-zinc-900 dark:text-white shadow-2xs">2</button>
+          <button type="button" onclick="pressKey('3')" class="key-btn h-12 sm:h-[52px] rounded-2xl bg-white dark:bg-oledCard border border-zinc-200/70 dark:border-zinc-800/90 text-xl font-bold text-zinc-900 dark:text-white shadow-2xs">3</button>
+
+          <button type="button" onclick="pressKey('4')" class="key-btn h-12 sm:h-[52px] rounded-2xl bg-white dark:bg-oledCard border border-zinc-200/70 dark:border-zinc-800/90 text-xl font-bold text-zinc-900 dark:text-white shadow-2xs">4</button>
+          <button type="button" onclick="pressKey('5')" class="key-btn h-12 sm:h-[52px] rounded-2xl bg-white dark:bg-oledCard border border-zinc-200/70 dark:border-zinc-800/90 text-xl font-bold text-zinc-900 dark:text-white shadow-2xs">5</button>
+          <button type="button" onclick="pressKey('6')" class="key-btn h-12 sm:h-[52px] rounded-2xl bg-white dark:bg-oledCard border border-zinc-200/70 dark:border-zinc-800/90 text-xl font-bold text-zinc-900 dark:text-white shadow-2xs">6</button>
+
+          <button type="button" onclick="pressKey('7')" class="key-btn h-12 sm:h-[52px] rounded-2xl bg-white dark:bg-oledCard border border-zinc-200/70 dark:border-zinc-800/90 text-xl font-bold text-zinc-900 dark:text-white shadow-2xs">7</button>
+          <button type="button" onclick="pressKey('8')" class="key-btn h-12 sm:h-[52px] rounded-2xl bg-white dark:bg-oledCard border border-zinc-200/70 dark:border-zinc-800/90 text-xl font-bold text-zinc-900 dark:text-white shadow-2xs">8</button>
+          <button type="button" onclick="pressKey('9')" class="key-btn h-12 sm:h-[52px] rounded-2xl bg-white dark:bg-oledCard border border-zinc-200/70 dark:border-zinc-800/90 text-xl font-bold text-zinc-900 dark:text-white shadow-2xs">9</button>
+
+          <button type="button" onclick="pressKey('.')" class="key-btn h-12 sm:h-[52px] rounded-2xl bg-zinc-100/80 dark:bg-oledElevated/70 border border-zinc-200/60 dark:border-zinc-800/80 text-xl font-bold text-zinc-700 dark:text-zinc-300">.</button>
+          <button type="button" onclick="pressKey('0')" class="key-btn h-12 sm:h-[52px] rounded-2xl bg-white dark:bg-oledCard border border-zinc-200/70 dark:border-zinc-800/90 text-xl font-bold text-zinc-900 dark:text-white shadow-2xs">0</button>
+          <button type="button" onclick="pressBackspace()" ondblclick="clearAmount()" aria-label="Backspace"
+            class="key-btn h-12 sm:h-[52px] rounded-2xl bg-zinc-100/80 dark:bg-oledElevated/70 border border-zinc-200/60 dark:border-zinc-800/80 flex items-center justify-center text-zinc-700 dark:text-zinc-300">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M3 12l6.414 6.414a2 2 0 001.414.586H19a2 2 0 002-2V7a2 2 0 00-2-2h-8.172a2 2 0 00-1.414.586L3 12z"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Primary Action Button -->
+        <button id="submitExpenseBtn" type="button" onclick="submitTransaction()"
+          class="w-full py-3.5 rounded-[18px] bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-bold text-[15px] tracking-tight shadow-md active:scale-[0.98] transition flex items-center justify-center gap-2">
+          <span id="submitBtnText">Log Expense</span>
+        </button>
+      </div>
+    </main>
+
+    <!-- =================================================================== -->
+    <!-- TAB 2: HISTORY TAB                                                  -->
+    <!-- =================================================================== -->
+    <main id="tab-history" class="hidden flex-1 flex flex-col px-4 pb-2 overflow-y-auto no-scrollbar">
+      <!-- Filter Pills -->
+      <div class="flex items-center gap-1.5 py-2 shrink-0 overflow-x-auto no-scrollbar">
+        <button onclick="setHistoryFilter('today')" id="histFilter-today" class="hist-filter px-3.5 py-1.5 rounded-full text-xs font-semibold transition">Today</button>
+        <button onclick="setHistoryFilter('this_cycle')" id="histFilter-this_cycle" class="hist-filter px-3.5 py-1.5 rounded-full text-xs font-semibold transition">This Cycle</button>
+        <button onclick="setHistoryFilter('last_cycle')" id="histFilter-last_cycle" class="hist-filter px-3.5 py-1.5 rounded-full text-xs font-semibold transition">Last Cycle</button>
+        <button onclick="setHistoryFilter('all')" id="histFilter-all" class="hist-filter px-3.5 py-1.5 rounded-full text-xs font-semibold transition">All Time</button>
+      </div>
+
+      <!-- Summary Strip for Active Filter -->
+      <div class="rounded-[20px] bg-white dark:bg-oledCard border border-zinc-200/80 dark:border-zinc-800/90 p-4 mb-3 shrink-0">
+        <div class="flex items-center justify-between">
+          <div>
+            <p id="historySummarySubtitle" class="text-xs font-medium text-zinc-500 dark:text-zinc-400">Net Spending</p>
+            <p id="historyNetTotal" class="text-2xl font-extrabold tracking-tight mt-0.5">₹0</p>
+          </div>
+          <div class="text-right">
+            <p class="text-xs font-medium text-zinc-500 dark:text-zinc-400">Transactions</p>
+            <p id="historyTxCount" class="text-base font-bold mt-0.5">0</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Grouped Daily Transaction List -->
+      <div id="historyListContainer" class="space-y-4 pb-6 flex-1">
+        <!-- Populated via JS -->
+      </div>
+    </main>
+
+    <!-- =================================================================== -->
+    <!-- TAB 3: ANALYTICS TAB (TAPPY PRO FEATURES FREE)                      -->
+    <!-- =================================================================== -->
+    <main id="tab-analytics" class="hidden flex-1 flex flex-col px-4 pb-6 overflow-y-auto no-scrollbar space-y-4">
+
+      <!-- Cycle Switcher Header -->
+      <div class="flex items-center justify-between rounded-[20px] bg-white dark:bg-oledCard border border-zinc-200/80 dark:border-zinc-800/90 p-3 mt-1">
+        <button onclick="changeAnalyticsCycle(-1)" class="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-oledElevated flex items-center justify-center text-zinc-700 dark:text-zinc-300 active:scale-95 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+        </button>
+        <div class="text-center">
+          <p id="analyticsCycleTitle" class="text-sm font-bold">Current Cycle</p>
+          <p id="analyticsCycleRange" class="text-xs text-zinc-500 dark:text-zinc-400">1 Dec – 31 Dec</p>
+        </div>
+        <button id="analyticsNextCycleBtn" onclick="changeAnalyticsCycle(1)" class="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-oledElevated flex items-center justify-center text-zinc-700 dark:text-zinc-300 active:scale-95 transition disabled:opacity-30">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+        </button>
+      </div>
+
+      <!-- Budget Overview & Pace Card -->
+      <div class="rounded-[20px] bg-white dark:bg-oledCard border border-zinc-200/80 dark:border-zinc-800/90 p-4 space-y-3">
+        <div class="flex items-start justify-between">
+          <div>
+            <span class="text-xs font-medium text-zinc-500 dark:text-zinc-400">Net Spent in Cycle</span>
+            <h2 id="analyticsSpent" class="text-3xl font-extrabold tracking-tight mt-0.5">₹0</h2>
+          </div>
+          <div class="text-right">
+            <span class="text-xs font-medium text-zinc-500 dark:text-zinc-400">Monthly Cap</span>
+            <p id="analyticsBudget" class="text-base font-bold mt-0.5">₹15,000</p>
+          </div>
+        </div>
+
+        <!-- Progress Bar -->
+        <div class="w-full h-2.5 bg-zinc-100 dark:bg-zinc-800 rounded-full overflow-hidden">
+          <div id="analyticsProgressBar" class="h-full bg-zinc-900 dark:bg-emerald-400 rounded-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+
+        <!-- 3-Column Metrics -->
+        <div class="grid grid-cols-3 gap-2 pt-1">
+          <div class="rounded-xl bg-zinc-50 dark:bg-oledElevated/70 p-2.5">
+            <p class="text-[11px] text-zinc-500 dark:text-zinc-400">Remaining</p>
+            <p id="analyticsRemaining" class="text-sm font-bold mt-0.5 text-emerald-600 dark:text-emerald-400">₹15,000</p>
+          </div>
+          <div class="rounded-xl bg-zinc-50 dark:bg-oledElevated/70 p-2.5">
+            <p class="text-[11px] text-zinc-500 dark:text-zinc-400">Daily Avg</p>
+            <p id="analyticsDailyAvg" class="text-sm font-bold mt-0.5">₹0/d</p>
+          </div>
+          <div class="rounded-xl bg-zinc-50 dark:bg-oledElevated/70 p-2.5">
+            <p class="text-[11px] text-zinc-500 dark:text-zinc-400">Safe Pace</p>
+            <p id="analyticsSafePace" class="text-sm font-bold mt-0.5">₹0/d</p>
+          </div>
+        </div>
+
+        <!-- Month-End Spending Pace Projection Banner -->
+        <div id="paceProjectionBox" class="rounded-2xl bg-emerald-500/10 border border-emerald-500/20 px-3.5 py-2.5 flex items-start gap-2.5">
+          <span class="text-base mt-0.5">📈</span>
+          <p id="paceProjectionText" class="text-xs font-medium text-zinc-800 dark:text-zinc-200 leading-relaxed">
+            Log an expense to see your cycle-end projection.
+          </p>
+        </div>
+      </div>
+
+      <!-- Category Breakdown (Interactive Drill-down) -->
+      <div class="rounded-[20px] bg-white dark:bg-oledCard border border-zinc-200/80 dark:border-zinc-800/90 p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-bold">Category Breakdown</h3>
+          <span class="text-[11px] font-medium text-zinc-400">Tap category to inspect</span>
+        </div>
+        <div id="analyticsCategoryList" class="space-y-3">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </main>
+
+    <!-- =================================================================== -->
+    <!-- TAB 4: SETTINGS & DATA PORTABILITY TAB                              -->
+    <!-- =================================================================== -->
+    <main id="tab-settings" class="hidden flex-1 flex flex-col px-4 pb-6 overflow-y-auto no-scrollbar space-y-4">
+
+      <!-- Budget & Cycle Configuration -->
+      <section class="rounded-[20px] bg-white dark:bg-oledCard border border-zinc-200/80 dark:border-zinc-800/90 p-4 space-y-3.5 mt-1">
+        <h2 class="text-sm font-bold">Monthly Budget & Salary Cycle</h2>
+
+        <div>
+          <label class="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Monthly Spending Limit (₹)</label>
+          <div class="flex items-center gap-2">
+            <input id="settingsBudgetInput" type="number" inputmode="numeric" min="0" step="100"
+              class="flex-1 rounded-xl bg-zinc-50 dark:bg-oledElevated border border-zinc-200 dark:border-zinc-800 px-3.5 py-2.5 text-sm font-bold focus:outline-none focus:border-zinc-900 dark:focus:border-emerald-400" />
+            <button onclick="saveBudgetSettings()"
+              class="px-4 py-2.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-bold active:scale-95 transition">
+              Save
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Cycle Reset Day (Payday / Allowance Date)</label>
+          <select id="settingsCycleDaySelect" onchange="saveBudgetSettings()"
+            class="w-full rounded-xl bg-zinc-50 dark:bg-oledElevated border border-zinc-200 dark:border-zinc-800 px-3.5 py-2.5 text-sm font-semibold focus:outline-none">
+            <!-- Populated 1 to 28 -->
+          </select>
+          <p class="text-[11px] text-zinc-400 mt-1">Your monthly budget resets automatically on this day every month.</p>
+        </div>
+      </section>
+
+      <!-- Category Manager -->
+      <section class="rounded-[20px] bg-white dark:bg-oledCard border border-zinc-200/80 dark:border-zinc-800/90 p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold">Categories</h2>
+          <button onclick="openCategoryModal()"
+            class="px-3 py-1.5 rounded-full bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-bold active:scale-95 transition">
+            + Add New
+          </button>
+        </div>
+        <div id="settingsCategoryList" class="divide-y divide-zinc-100 dark:divide-zinc-800/80">
+          <!-- Populated dynamically -->
+        </div>
+      </section>
+
+      <!-- iOS Back Tap & Home Screen Setup -->
+      <section class="rounded-[20px] bg-white dark:bg-oledCard border border-zinc-200/80 dark:border-zinc-800/90 p-4 space-y-2.5">
+        <h2 class="text-sm font-bold">iPhone Back Tap & PWA Setup</h2>
+        <p class="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+          Install Tappy to your Home Screen or trigger instant logging with a double-tap on the back of your iPhone using Apple Shortcuts.
+        </p>
+        <button onclick="openShortcutModal()"
+          class="w-full py-2.5 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 text-xs font-bold active:scale-98 transition">
+          Open Back Tap & Home Screen Guide
+        </button>
+      </section>
+
+      <!-- Data Portability (CSV Export, JSON Backup/Restore, Sample Data) -->
+      <section class="rounded-[20px] bg-white dark:bg-oledCard border border-zinc-200/80 dark:border-zinc-800/90 p-4 space-y-3">
+        <h2 class="text-sm font-bold">Data & Backups (100% Local & Private)</h2>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="exportCSV('cycle')"
+            class="py-2.5 px-3 rounded-xl bg-zinc-100 dark:bg-oledElevated text-xs font-semibold hover:bg-zinc-200/70 dark:hover:bg-zinc-800 transition">
+            Export Cycle CSV
+          </button>
+          <button onclick="exportCSV('all')"
+            class="py-2.5 px-3 rounded-xl bg-zinc-100 dark:bg-oledElevated text-xs font-semibold hover:bg-zinc-200/70 dark:hover:bg-zinc-800 transition">
+            Export All CSV
+          </button>
+          <button onclick="exportJSON()"
+            class="py-2.5 px-3 rounded-xl bg-zinc-100 dark:bg-oledElevated text-xs font-semibold hover:bg-zinc-200/70 dark:hover:bg-zinc-800 transition">
+            Backup JSON
+          </button>
+          <label class="py-2.5 px-3 rounded-xl bg-zinc-100 dark:bg-oledElevated text-xs font-semibold text-center cursor-pointer hover:bg-zinc-200/70 dark:hover:bg-zinc-800 transition">
+            <span>Restore JSON</span>
+            <input type="file" accept=".json,application/json" class="sr-only" onchange="importJSON(event)" />
+          </label>
+        </div>
+
+        <div class="pt-2 border-t border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between gap-2">
+          <button onclick="loadSampleData()"
+            class="flex-1 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs font-semibold text-zinc-600 dark:text-zinc-300 active:scale-95 transition">
+            Load Sample Data
+          </button>
+          <button onclick="confirmClearAllData()"
+            class="flex-1 py-2 rounded-xl border border-rose-200 dark:border-rose-900/50 text-xs font-semibold text-rose-600 dark:text-rose-400 active:scale-95 transition">
+            Reset All Data
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- =================================================================== -->
+    <!-- BOTTOM TAB BAR (4 TABS: LOG, HISTORY, ANALYTICS, SETTINGS)          -->
+    <!-- =================================================================== -->
+    <nav class="safe-bottom bg-white/90 dark:bg-oledCard/90 backdrop-blur-lg border-t border-zinc-200/80 dark:border-zinc-800/90 px-4 pt-2 flex items-center justify-around shrink-0 z-20">
+      <button onclick="switchTab('log')" id="nav-log" class="nav-btn flex flex-col items-center gap-0.5 py-1 px-3 rounded-xl transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <rect x="4" y="2" width="16" height="20" rx="3"/><path d="M8 6h8M8 10h2m4 0h2M8 14h2m4 0h2M8 18h2m4 0h2"/>
+        </svg>
+        <span class="text-[10px] font-bold">Log</span>
+      </button>
+
+      <button onclick="switchTab('history')" id="nav-history" class="nav-btn flex flex-col items-center gap-0.5 py-1 px-3 rounded-xl transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+        <span class="text-[10px] font-bold">History</span>
+      </button>
+
+      <button onclick="switchTab('analytics')" id="nav-analytics" class="nav-btn flex flex-col items-center gap-0.5 py-1 px-3 rounded-xl transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z"/><path stroke-linecap="round" stroke-linejoin="round" d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z"/>
+        </svg>
+        <span class="text-[10px] font-bold">Analytics</span>
+      </button>
+
+      <button onclick="switchTab('settings')" id="nav-settings" class="nav-btn flex flex-col items-center gap-0.5 py-1 px-3 rounded-xl transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/>
+        </svg>
+        <span class="text-[10px] font-bold">Settings</span>
+      </button>
+    </nav>
+
+    <!-- =================================================================== -->
+    <!-- FLOATING TOAST FEEDBACK                                             -->
+    <!-- =================================================================== -->
+    <div id="toast" class="pointer-events-none fixed top-14 left-1/2 -translate-x-1/2 z-50 hidden">
+      <div class="rounded-full bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 px-4 py-2 text-xs font-bold shadow-lg flex items-center gap-2 animate-fade-in">
+        <span id="toastIcon">✓</span>
+        <span id="toastMessage">Saved</span>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- MODAL 1: EDIT / DELETE TRANSACTION                                  -->
+    <!-- =================================================================== -->
+    <div id="editTxModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div class="w-full max-w-md rounded-t-[26px] sm:rounded-[26px] bg-white dark:bg-oledCard p-5 space-y-4 animate-slide-up safe-bottom">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-bold">Edit Transaction</h3>
+          <button onclick="closeModal('editTxModal')" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-oledElevated flex items-center justify-center text-sm font-bold">✕</button>
+        </div>
+
+        <input type="hidden" id="editTxId" />
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-medium text-zinc-500 mb-1">Amount (₹)</label>
+            <input id="editTxAmount" type="number" step="0.01" inputmode="decimal"
+              class="w-full rounded-xl bg-zinc-50 dark:bg-oledElevated border border-zinc-200 dark:border-zinc-800 px-3 py-2.5 text-base font-bold" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-zinc-500 mb-1">Type</label>
+            <select id="editTxType" class="w-full rounded-xl bg-zinc-50 dark:bg-oledElevated border border-zinc-200 dark:border-zinc-800 px-3 py-2.5 text-sm font-semibold">
+              <option value="expense">Expense (-)</option>
+              <option value="credit">Credit / Refund (+)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-medium text-zinc-500 mb-1">Category</label>
+            <select id="editTxCategory" class="w-full rounded-xl bg-zinc-50 dark:bg-oledElevated border border-zinc-200 dark:border-zinc-800 px-3 py-2.5 text-sm font-semibold"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-zinc-500 mb-1">Date</label>
+            <input id="editTxDate" type="date" class="w-full rounded-xl bg-zinc-50 dark:bg-oledElevated border border-zinc-200 dark:border-zinc-800 px-3 py-2.5 text-sm font-semibold" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-zinc-500 mb-1">Note</label>
+          <input id="editTxNote" type="text" maxlength="48" placeholder="Optional note"
+            class="w-full rounded-xl bg-zinc-50 dark:bg-oledElevated border border-zinc-200 dark:border-zinc-800 px-3 py-2.5 text-sm" />
+        </div>
+
+        <div class="flex items-center gap-2 pt-1">
+          <button onclick="deleteEditedTx()" class="px-4 py-3 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 text-xs font-bold">Delete</button>
+          <button onclick="saveEditedTx()" class="flex-1 py-3 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-bold">Save Changes</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- MODAL 2: ADD / EDIT CATEGORY                                        -->
+    <!-- =================================================================== -->
+    <div id="categoryModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div class="w-full max-w-md rounded-t-[26px] sm:rounded-[26px] bg-white dark:bg-oledCard p-5 space-y-4 animate-slide-up safe-bottom">
+        <div class="flex items-center justify-between">
+          <h3 id="categoryModalTitle" class="text-base font-bold">New Category</h3>
+          <button onclick="closeModal('categoryModal')" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-oledElevated flex items-center justify-center text-sm font-bold">✕</button>
+        </div>
+
+        <input type="hidden" id="catEditId" />
+
+        <div class="flex items-center gap-3">
+          <div class="w-20">
+            <label class="block text-xs font-medium text-zinc-500 mb-1">Emoji</label>
+            <input id="catEmojiInput" type="text" maxlength="4" value="🍜"
+              class="w-full text-center text-2xl rounded-xl bg-zinc-50 dark:bg-oledElevated border border-zinc-200 dark:border-zinc-800 py-2" />
+          </div>
+          <div class="flex-1">
+            <label class="block text-xs font-medium text-zinc-500 mb-1">Category Name</label>
+            <input id="catNameInput" type="text" maxlength="22" placeholder="e.g., Street Food"
+              class="w-full rounded-xl bg-zinc-50 dark:bg-oledElevated border border-zinc-200 dark:border-zinc-800 px-3.5 py-2.5 text-sm font-semibold" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-zinc-500 mb-1.5">Badge Color</label>
+          <div id="colorPickerRow" class="flex items-center gap-2 flex-wrap">
+            <!-- Color swatches injected via JS -->
+          </div>
+        </div>
+
+        <button onclick="saveCategory()" class="w-full py-3 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-bold">
+          Save Category
+        </button>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- MODAL 3: ANALYTICS CATEGORY DRILL-DOWN                              -->
+    <!-- =================================================================== -->
+    <div id="drilldownModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div class="w-full max-w-md max-h-[80dvh] flex flex-col rounded-t-[26px] sm:rounded-[26px] bg-white dark:bg-oledCard p-5 animate-slide-up safe-bottom">
+        <div class="flex items-center justify-between pb-3 border-b border-zinc-100 dark:border-zinc-800 shrink-0">
+          <div class="flex items-center gap-2.5">
+            <span id="drillEmoji" class="text-2xl">🍛</span>
+            <div>
+              <h3 id="drillTitle" class="text-base font-bold">Food & Chai</h3>
+              <p id="drillSubtitle" class="text-xs text-zinc-500">₹0 total</p>
+            </div>
+          </div>
+          <button onclick="closeModal('drilldownModal')" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-oledElevated flex items-center justify-center text-sm font-bold">✕</button>
+        </div>
+        <div id="drillList" class="py-3 space-y-2.5 overflow-y-auto no-scrollbar flex-1">
+          <!-- Transactions inside this category -->
+        </div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- MODAL 4: IPHONE BACK TAP & SHORTCUT SETUP GUIDE                     -->
+    <!-- =================================================================== -->
+    <div id="shortcutModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div class="w-full max-w-md max-h-[85dvh] flex flex-col rounded-t-[26px] sm:rounded-[26px] bg-white dark:bg-oledCard p-5 animate-slide-up safe-bottom">
+        <div class="flex items-center justify-between pb-3 border-b border-zinc-100 dark:border-zinc-800 shrink-0">
+          <div class="flex items-center gap-2">
+            <span class="text-lg">⚡</span>
+            <h3 class="text-base font-bold">iPhone Back Tap & Shortcuts</h3>
+          </div>
+          <button onclick="closeModal('shortcutModal')" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-oledElevated flex items-center justify-center text-sm font-bold">✕</button>
+        </div>
+
+        <div class="py-3.5 space-y-4 overflow-y-auto no-scrollbar text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
+          <div class="rounded-2xl bg-zinc-50 dark:bg-oledElevated p-3.5 space-y-1.5">
+            <p class="font-bold text-zinc-900 dark:text-white">Step 1: Add Tappy to iPhone Home Screen</p>
+            <p>In Safari, tap the <strong>Share</strong> icon (square with upward arrow) → scroll down and tap <strong>"Add to Home Screen"</strong> for a full-screen offline app experience.</p>
+          </div>
+
+          <div class="rounded-2xl bg-zinc-50 dark:bg-oledElevated p-3.5 space-y-2">
+            <p class="font-bold text-zinc-900 dark:text-white">Step 2: Instant Open URL (for Back Tap)</p>
+            <p>Create an Apple Shortcut with the <strong>"Open URLs"</strong> action using this link, then assign it in <em>Settings → Accessibility → Touch → Back Tap → Double Tap</em>:</p>
+            <div class="flex items-center gap-2 pt-1">
+              <input id="quickUrlBox" readonly class="flex-1 rounded-xl bg-white dark:bg-oled border border-zinc-200 dark:border-zinc-700 px-2.5 py-2 text-[11px] font-mono text-zinc-800 dark:text-zinc-200" />
+              <button onclick="copyText('quickUrlBox')" class="px-3 py-2 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-bold shrink-0">Copy</button>
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-emerald-500/10 border border-emerald-500/20 p-3.5 space-y-2">
+            <p class="font-bold text-emerald-800 dark:text-emerald-300">Step 3: Zero-UI Auto-Log URL (Siri / Action Button)</p>
+            <p>Want a Shortcut that prompts for an amount in Siri/iOS and logs it automatically? Use <strong>"Ask for Input"</strong> in Shortcuts and open this URL template:</p>
+            <div class="flex items-center gap-2 pt-1">
+              <input id="autoUrlBox" readonly class="flex-1 rounded-xl bg-white dark:bg-oled border border-emerald-500/30 px-2.5 py-2 text-[11px] font-mono text-zinc-800 dark:text-zinc-200" />
+              <button onclick="copyText('autoUrlBox')" class="px-3 py-2 rounded-xl bg-emerald-600 text-white font-bold shrink-0">Copy</button>
+            </div>
+            <p class="text-[11px] opacity-80">Supported parameters: <code>amount</code>, <code>category</code>, <code>note</code>, <code>credit=1</code>, and <code>auto=1</code>.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- MODAL 5: CONFIRMATION DIALOG (NO NATIVE ALERT/CONFIRM)              -->
+    <!-- =================================================================== -->
+    <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+      <div class="w-full max-w-xs rounded-[24px] bg-white dark:bg-oledCard p-5 space-y-4 animate-fade-in shadow-xl">
+        <h3 id="confirmTitle" class="text-base font-bold">Are you sure?</h3>
+        <p id="confirmMessage" class="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">This action cannot be undone.</p>
+        <div class="flex items-center gap-2 pt-1">
+          <button onclick="closeModal('confirmModal')" class="flex-1 py-2.5 rounded-xl bg-zinc-100 dark:bg-oledElevated text-xs font-bold">Cancel</button>
+          <button id="confirmActionBtn" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold">Confirm</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    /*************************************************************************
+     * 1. PWA MANIFEST DATA URI & INLINE SERVICE WORKER (OFFLINE CAPABILITY)
+     *************************************************************************/
+    (function setupPWA() {
+      try {
+        const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#18181B"/><circle cx="256" cy="256" r="164" fill="none" stroke="#10B981" stroke-width="20" stroke-dasharray="820 200" stroke-linecap="round"/><text x="256" y="318" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="185" font-weight="800" fill="#FFFFFF" text-anchor="middle">₹</text></svg>`;
+        const iconDataUri = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(iconSvg);
+
+        const manifest = {
+          name: "Tappy — Daily Expense Tracker",
+          short_name: "Tappy",
+          description: "Minimalist, privacy-first daily expense tracker with instant keypad logging.",
+          start_url: window.location.pathname || "./",
+          display: "standalone",
+          background_color: "#FAFAFA",
+          theme_color: "#18181B",
+          orientation: "portrait",
+          icons: [
+            { src: iconDataUri, sizes: "192x192", type: "image/svg+xml", purpose: "any maskable" },
+            { src: iconDataUri, sizes: "512x512", type: "image/svg+xml", purpose: "any maskable" }
+          ]
+        };
+
+        const manifestLink = document.createElement("link");
+        manifestLink.rel = "manifest";
+        manifestLink.href = "data:application/manifest+json;charset=utf-8," + encodeURIComponent(JSON.stringify(manifest));
+        document.head.appendChild(manifestLink);
+
+        // Register a lightweight Blob Service Worker for offline shell caching
+        if ("serviceWorker" in navigator && (window.location.protocol === "https:" || window.location.hostname === "localhost")) {
+          const swCode = `
+            const CACHE_NAME = 'tappy-pwa-v1';
+            self.addEventListener('install', (e) => {
+              self.skipWaiting();
+              e.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll([self.location.href]).catch(() => {})));
+            });
+            self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+            self.addEventListener('fetch', (e) => {
+              if (e.request.method !== 'GET') return;
+              e.respondWith(
+                caches.match(e.request).then((cached) => cached || fetch(e.request).then((res) => {
+                  const copy = res.clone();
+                  caches.open(CACHE_NAME).then((c) => c.put(e.request, copy)).catch(() => {});
+                  return res;
+                }).catch(() => cached))
+              );
+            });
+          `;
+          const swBlob = new Blob([swCode], { type: "application/javascript" });
+          const swUrl = URL.createObjectURL(swBlob);
+          navigator.serviceWorker.register(swUrl).catch(() => {});
+        }
+      } catch (err) {
+        console.warn("PWA setup skipped in restricted sandbox:", err);
+      }
+    })();
+
+    /*************************************************************************
+     * 2. STATE MANAGEMENT & DEFAULT INDIAN CATEGORIES
+     *************************************************************************/
+    const STORAGE_KEY = "tappy_expense_tracker_v1";
+
+    const COLOR_PALETTE = [
+      { id: "orange", hex: "#F97316", bg: "bg-orange-500/15", text: "text-orange-600 dark:text-orange-400" },
+      { id: "amber", hex: "#D97706", bg: "bg-amber-500/15", text: "text-amber-700 dark:text-amber-400" },
+      { id: "emerald", hex: "#10B981", bg: "bg-emerald-500/15", text: "text-emerald-600 dark:text-emerald-400" },
+      { id: "sky", hex: "#0EA5E9", bg: "bg-sky-500/15", text: "text-sky-600 dark:text-sky-400" },
+      { id: "rose", hex: "#F43F5E", bg: "bg-rose-500/15", text: "text-rose-600 dark:text-rose-400" },
+      { id: "violet", hex: "#8B5CF6", bg: "bg-violet-500/15", text: "text-violet-600 dark:text-violet-400" },
+      { id: "indigo", hex: "#6366F1", bg: "bg-indigo-500/15", text: "text-indigo-600 dark:text-indigo-400" },
+      { id: "teal", hex: "#14B8A6", bg: "bg-teal-500/15", text: "text-teal-600 dark:text-teal-400" },
+      { id: "zinc", hex: "#71717A", bg: "bg-zinc-500/15", text: "text-zinc-600 dark:text-zinc-400" }
+    ];
+
+    const DEFAULT_CATEGORIES = [
+      { id: "cat_food", name: "Food & Chai", emoji: "🍛", color: "orange" },
+      { id: "cat_coffee", name: "Coffee", emoji: "☕", color: "amber" },
+      { id: "cat_grocery", name: "Groceries", emoji: "🛒", color: "emerald" },
+      { id: "cat_travel", name: "Travel / Auto", emoji: "🛺", color: "sky" },
+      { id: "cat_gym", name: "Gym & Protein", emoji: "💪", color: "rose" },
+      { id: "cat_shopping", name: "Shopping", emoji: "👕", color: "violet" },
+      { id: "cat_ent", name: "Entertainment", emoji: "🎬", color: "indigo" },
+      { id: "cat_bills", name: "Bills", emoji: "📱", color: "teal" },
+      { id: "cat_other", name: "Other", emoji: "✨", color: "zinc" }
+    ];
+
+    let appState = {
+      budget: 15000,
+      cycleStartDay: 1,
+      theme: "light",
+      categories: [...DEFAULT_CATEGORIES],
+      transactions: []
+    };
+
+    // Ephemeral UI State
+    let uiState = {
+      activeTab: "log",
+      amountStr: "0",
+      isCredit: false,
+      selectedCategoryId: "cat_food",
+      selectedDateMode: "today", // 'today' | 'yesterday' | 'custom'
+      selectedDateISO: getLocalISODate(new Date()),
+      historyFilter: "this_cycle",
+      analyticsCycleOffset: 0, // 0 = current cycle, -1 = previous cycle, etc.
+      selectedModalColor: "orange"
+    };
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          appState = {
+            budget: typeof parsed.budget === "number" ? parsed.budget : 15000,
+            cycleStartDay: typeof parsed.cycleStartDay === "number" ? parsed.cycleStartDay : 1,
+            theme: parsed.theme || "light",
+            categories: Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : [...DEFAULT_CATEGORIES],
+            transactions: Array.isArray(parsed.transactions) ? parsed.transactions : []
+          };
+        }
+      } catch (e) {
+        console.error("Failed to read localStorage:", e);
+      }
+      if (!appState.categories.some(c => c.id === uiState.selectedCategoryId)) {
+        uiState.selectedCategoryId = appState.categories[0].id;
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        showToast("Storage full! Export JSON backup.", "⚠️");
+      }
+    }
+
+    /*************************************************************************
+     * 3. DATE, CURRENCY (INR en-IN) & SALARY CYCLE HELPERS
+     *************************************************************************/
+    function formatINR(num, showDecimals = false) {
+      const absVal = Math.abs(Number(num) || 0);
+      const hasFraction = absVal % 1 !== 0;
+      return "₹" + absVal.toLocaleString("en-IN", {
+        minimumFractionDigits: showDecimals || hasFraction ? 2 : 0,
+        maximumFractionDigits: 2
+      });
+    }
+
+    function getLocalISODate(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+      const d = String(dateObj.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+
+    function parseLocalISODate(isoStr) {
+      const [y, m, d] = isoStr.split("-").map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    function formatDisplayDate(isoStr) {
+      const todayISO = getLocalISODate(new Date());
+      const yest = new Date();
+      yest.setDate(yest.getDate() - 1);
+      const yestISO = getLocalISODate(yest);
+
+      if (isoStr === todayISO) return "Today";
+      if (isoStr === yestISO) return "Yesterday";
+
+      const d = parseLocalISODate(isoStr);
+      return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: d.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined });
+    }
+
+    /**
+     * Computes the exact start and end Date objects for a custom cycle day (1..28)
+     * offset = 0 (current cycle), -1 (last cycle), etc.
+     */
+    function getCycleBounds(offset = 0) {
+      const now = new Date();
+      const startDay = Math.min(28, Math.max(1, appState.cycleStartDay || 1));
+
+      let baseYear = now.getFullYear();
+      let baseMonth = now.getMonth();
+
+      if (now.getDate() < startDay) {
+        baseMonth -= 1;
+      }
+
+      const start = new Date(baseYear, baseMonth + offset, startDay, 0, 0, 0, 0);
+      const nextStart = new Date(baseYear, baseMonth + offset + 1, startDay, 0, 0, 0, 0);
+      const end = new Date(nextStart.getTime() - 1); // 23:59:59.999 of day before nextStart
+
+      const startISO = getLocalISODate(start);
+      const endISO = getLocalISODate(end);
+
+      const label = `${start.toLocaleDateString("en-IN", { day: "numeric", month: "short" })} – ${end.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`;
+
+      return { start, end, startISO, endISO, label };
+    }
+
+    function getTransactionsInRange(startISO, endISO) {
+      return appState.transactions.filter(tx => tx.date >= startISO && tx.date <= endISO);
+    }
+
+    function computeNetSpend(txList) {
+      return txList.reduce((acc, tx) => acc + (tx.type === "credit" ? -tx.amount : tx.amount), 0);
+    }
+
+    /*************************************************************************
+     * 4. URL QUERY PARAMETER DEEP-LINKING (iOS BACK TAP & SHORTCUTS)
+     *************************************************************************/
+    function handleDeepLinkParams() {
+      const params = new URLSearchParams(window.location.search);
+      if (![...params.keys()].length) return;
+
+      const amountParam = parseFloat(params.get("amount"));
+      const catParam = params.get("category");
+      const noteParam = params.get("note");
+      const creditParam = params.get("credit") === "1" || params.get("type") === "credit";
+      const autoParam = params.get("auto") === "1";
+
+      if (catParam) {
+        const match = appState.categories.find(
+          c => c.name.toLowerCase().includes(catParam.toLowerCase()) || c.id.toLowerCase() === catParam.toLowerCase()
+        );
+        if (match) uiState.selectedCategoryId = match.id;
+      }
+
+      if (creditParam) {
+        uiState.isCredit = true;
+      }
+
+      if (noteParam) {
+        document.getElementById("noteInput").value = noteParam.slice(0, 48);
+      }
+
+      if (!isNaN(amountParam) && amountParam > 0) {
+        uiState.amountStr = String(Math.round(amountParam * 100) / 100);
+        if (autoParam) {
+          // Silently log immediately via Apple Shortcut URL!
+          submitTransaction(true);
+        }
+      }
+
+      // Clean URL without reloading so refresh doesn't duplicate auto-logs
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    }
+
+    /*************************************************************************
+     * 5. KEYPAD, DATE & LOGGING LOGIC
+     *************************************************************************/
+    function triggerHaptic() {
+      if (navigator.vibrate) {
+        navigator.vibrate(12);
+      }
+    }
+
+    function pressKey(digit) {
+      triggerHaptic();
+      let str = uiState.amountStr;
+
+      if (digit === ".") {
+        if (str.includes(".")) return;
+        str = str + ".";
+      } else {
+        if (str === "0") {
+          str = digit;
+        } else {
+          // Limit to 2 decimal places & max 8 digits before decimal
+          const parts = str.split(".");
+          if (parts[1] && parts[1].length >= 2) return;
+          if (!parts[1] && parts[0].length >= 7) return;
+          str += digit;
+        }
+      }
+      uiState.amountStr = str;
+      renderAmountDisplay();
+    }
+
+    function pressBackspace() {
+      triggerHaptic();
+      if (uiState.amountStr.length <= 1) {
+        uiState.amountStr = "0";
+      } else {
+        uiState.amountStr = uiState.amountStr.slice(0, -1);
+      }
+      renderAmountDisplay();
+    }
+
+    function clearAmount() {
+      triggerHaptic();
+      uiState.amountStr = "0";
+      renderAmountDisplay();
+    }
+
+    function toggleCreditMode() {
+      triggerHaptic();
+      uiState.isCredit = !uiState.isCredit;
+      renderAmountDisplay();
+    }
+
+    function renderAmountDisplay() {
+      const displayEl = document.getElementById("amountDisplay");
+      const prefixEl = document.getElementById("currencyPrefix");
+      const toggleBtn = document.getElementById("creditToggleBtn");
+      const creditDot = document.getElementById("creditDot");
+      const creditLabel = document.getElementById("creditLabel");
+      const submitBtn = document.getElementById("submitExpenseBtn");
+      const submitText = document.getElementById("submitBtnText");
+
+      // Format integer portion with Indian commas while preserving trailing dot/decimals
+      const parts = uiState.amountStr.split(".");
+      const intFormatted = Number(parts[0] || 0).toLocaleString("en-IN");
+      displayEl.textContent = parts.length > 1 ? `${intFormatted}.${parts[1]}` : intFormatted;
+
+      // Scale font dynamically for long numbers
+      displayEl.className = uiState.amountStr.length > 7
+        ? "text-4xl sm:text-5xl font-extrabold tracking-tight leading-none"
+        : "text-5xl sm:text-[54px] font-extrabold tracking-tight leading-none";
+
+      if (uiState.isCredit) {
+        prefixEl.textContent = "+₹";
+        prefixEl.className = "text-3xl sm:text-4xl font-bold text-emerald-500 mr-1";
+        displayEl.classList.add("text-emerald-600", "dark:text-emerald-400");
+        displayEl.classList.remove("text-zinc-900", "dark:text-white");
+
+        toggleBtn.className = "mb-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30";
+        creditDot.className = "w-2 h-2 rounded-full bg-emerald-500";
+        creditLabel.textContent = "Credit / Refund";
+
+        submitBtn.className = "w-full py-3.5 rounded-[18px] bg-emerald-600 text-white font-bold text-[15px] tracking-tight shadow-md active:scale-[0.98] transition flex items-center justify-center gap-2";
+        submitText.textContent = "Log Credit / Refund";
+      } else {
+        prefixEl.textContent = "₹";
+        prefixEl.className = "text-3xl sm:text-4xl font-bold text-zinc-400 dark:text-zinc-500 mr-1";
+        displayEl.classList.add("text-zinc-900", "dark:text-white");
+        displayEl.classList.remove("text-emerald-600", "dark:text-emerald-400");
+
+        toggleBtn.className = "mb-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all bg-zinc-100 dark:bg-oledElevated text-zinc-600 dark:text-zinc-300 border border-transparent";
+        creditDot.className = "w-2 h-2 rounded-full bg-zinc-400";
+        creditLabel.textContent = "Expense";
+
+        submitBtn.className = "w-full py-3.5 rounded-[18px] bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-bold text-[15px] tracking-tight shadow-md active:scale-[0.98] transition flex items-center justify-center gap-2";
+        submitText.textContent = "Log Expense";
+      }
+    }
+
+    function setQuickDate(mode) {
+      triggerHaptic();
+      uiState.selectedDateMode = mode;
+      const now = new Date();
+      if (mode === "today") {
+        uiState.selectedDateISO = getLocalISODate(now);
+      } else if (mode === "yesterday") {
+        now.setDate(now.getDate() - 1);
+        uiState.selectedDateISO = getLocalISODate(now);
+      }
+      renderDatePills();
+    }
+
+    function handleCustomDateChange(val) {
+      if (!val) return;
+      uiState.selectedDateMode = "custom";
+      uiState.selectedDateISO = val;
+      renderDatePills();
+    }
+
+    function renderDatePills() {
+      const modes = ["today", "yesterday", "custom"];
+      modes.forEach(m => {
+        const el = document.getElementById(`datePill-${m}`);
+        const isActive = uiState.selectedDateMode === m;
+        if (isActive) {
+          el.className = "date-pill flex-1 py-1.5 px-2.5 rounded-xl text-xs font-bold transition border bg-zinc-900 text-white border-zinc-900 dark:bg-white dark:text-zinc-900 dark:border-white text-center cursor-pointer truncate";
+        } else {
+          el.className = "date-pill flex-1 py-1.5 px-2.5 rounded-xl text-xs font-semibold transition border bg-white dark:bg-oledCard text-zinc-600 dark:text-zinc-400 border-zinc-200/80 dark:border-zinc-800 text-center cursor-pointer truncate";
+        }
+      });
+
+      const customLabel = document.getElementById("customDateLabel");
+      if (uiState.selectedDateMode === "custom") {
+        customLabel.textContent = formatDisplayDate(uiState.selectedDateISO);
+      } else {
+        customLabel.textContent = "Pick Date";
+      }
+    }
+
+    function renderCategoryStrip() {
+      const strip = document.getElementById("categoryStrip");
+      strip.innerHTML = "";
+
+      appState.categories.forEach(cat => {
+        const isSelected = cat.id === uiState.selectedCategoryId;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.onclick = () => {
+          triggerHaptic();
+          uiState.selectedCategoryId = cat.id;
+          renderCategoryStrip();
+        };
+
+        btn.className = isSelected
+          ? "shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-bold bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 shadow-xs transition scale-[1.02]"
+          : "shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-semibold bg-white dark:bg-oledCard text-zinc-700 dark:text-zinc-300 border border-zinc-200/80 dark:border-zinc-800 transition";
+
+        btn.innerHTML = `<span class="text-base leading-none">${cat.emoji}</span><span>${escapeHTML(cat.name)}</span>`;
+        strip.appendChild(btn);
+      });
+
+      // "+ New" Category Quick Pill
+      const addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.onclick = () => openCategoryModal();
+      addBtn.className = "shrink-0 flex items-center gap-1 px-3 py-2 rounded-2xl text-xs font-bold bg-zinc-100 dark:bg-oledElevated text-zinc-600 dark:text-zinc-300 border border-dashed border-zinc-300 dark:border-zinc-700 active:scale-95 transition";
+      addBtn.innerHTML = `<span>+ New</span>`;
+      strip.appendChild(addBtn);
+    }
+
+    function submitTransaction(fromShortcut = false) {
+      const val = parseFloat(uiState.amountStr);
+      if (isNaN(val) || val <= 0) {
+        const wrapper = document.getElementById("amountDisplayWrapper");
+        wrapper.classList.add("animate-pop");
+        setTimeout(() => wrapper.classList.remove("animate-pop"), 260);
+        showToast("Enter an amount greater than ₹0", "⚠️");
+        return;
+      }
+
+      triggerHaptic();
+      const noteInput = document.getElementById("noteInput");
+      const newTx = {
+        id: "tx_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+        amount: Math.round(val * 100) / 100,
+        type: uiState.isCredit ? "credit" : "expense",
+        categoryId: uiState.selectedCategoryId,
+        date: uiState.selectedDateISO,
+        note: noteInput.value.trim(),
+        createdAt: Date.now()
+      };
+
+      appState.transactions.unshift(newTx);
+      saveState();
+
+      // Reset keypad for next rapid entry
+      uiState.amountStr = "0";
+      uiState.isCredit = false;
+      noteInput.value = "";
+      renderAmountDisplay();
+      refreshAllViews();
+
+      const cat = appState.categories.find(c => c.id === newTx.categoryId);
+      const prefix = newTx.type === "credit" ? "+" : "";
+      showToast(
+        `${fromShortcut ? "Shortcut logged: " : "Logged "}${prefix}${formatINR(newTx.amount)} • ${cat ? cat.name : "Expense"}`,
+        cat ? cat.emoji : "✓"
+      );
+    }
+
+    /*************************************************************************
+     * 6. HISTORY TAB RENDERING & EDITING
+     *************************************************************************/
+    function setHistoryFilter(filter) {
+      uiState.historyFilter = filter;
+      renderHistoryTab();
+    }
+
+    function renderHistoryTab() {
+      const filters = ["today", "this_cycle", "last_cycle", "all"];
+      filters.forEach(f => {
+        const btn = document.getElementById(`histFilter-${f}`);
+        btn.className = uiState.historyFilter === f
+          ? "hist-filter px-3.5 py-1.5 rounded-full text-xs font-bold transition bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 shrink-0"
+          : "hist-filter px-3.5 py-1.5 rounded-full text-xs font-semibold transition bg-white dark:bg-oledCard text-zinc-600 dark:text-zinc-400 border border-zinc-200/80 dark:border-zinc-800 shrink-0";
+      });
+
+      let filtered = [];
+      const todayISO = getLocalISODate(new Date());
+      const thisCycle = getCycleBounds(0);
+      const lastCycle = getCycleBounds(-1);
+
+      if (uiState.historyFilter === "today") {
+        filtered = appState.transactions.filter(t => t.date === todayISO);
+        document.getElementById("historySummarySubtitle").textContent = "Net Spent Today";
+      } else if (uiState.historyFilter === "this_cycle") {
+        filtered = getTransactionsInRange(thisCycle.startISO, thisCycle.endISO);
+        document.getElementById("historySummarySubtitle").textContent = `Net Spent (${thisCycle.label})`;
+      } else if (uiState.historyFilter === "last_cycle") {
+        filtered = getTransactionsInRange(lastCycle.startISO, lastCycle.endISO);
+        document.getElementById("historySummarySubtitle").textContent = `Net Spent (${lastCycle.label})`;
+      } else {
+        filtered = [...appState.transactions];
+        document.getElementById("historySummarySubtitle").textContent = "Net Spent (All Time)";
+      }
+
+      // Sort newest date first, then newest createdAt
+      filtered.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
+
+      const net = computeNetSpend(filtered);
+      const netEl = document.getElementById("historyNetTotal");
+      netEl.textContent = (net < 0 ? "+" : "") + formatINR(net);
+      netEl.className = net < 0
+        ? "text-2xl font-extrabold tracking-tight mt-0.5 text-emerald-600 dark:text-emerald-400"
+        : "text-2xl font-extrabold tracking-tight mt-0.5";
+
+      document.getElementById("historyTxCount").textContent = filtered.length;
+
+      const container = document.getElementById("historyListContainer");
+      if (!filtered.length) {
+        container.innerHTML = `
+          <div class="rounded-[22px] bg-white dark:bg-oledCard border border-zinc-200/80 dark:border-zinc-800/90 p-8 text-center space-y-3">
+            <div class="text-3xl">🧾</div>
+            <p class="text-sm font-bold">No transactions here yet</p>
+            <p class="text-xs text-zinc-500 dark:text-zinc-400">Tap the Log tab to record an expense in seconds, or load sample data to explore.</p>
+            <button onclick="loadSampleData()" class="mt-2 px-4 py-2 rounded-full bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-bold">
+              Load Sample Data
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      // Group by Date
+      const groups = {};
+      filtered.forEach(tx => {
+        if (!groups[tx.date]) groups[tx.date] = [];
+        groups[tx.date].push(tx);
+      });
+
+      container.innerHTML = Object.keys(groups).map(dateISO => {
+        const dayTxs = groups[dateISO];
+        const dayNet = computeNetSpend(dayTxs);
+        const dayHeaderTotal = dayNet < 0 ? `+${formatINR(dayNet)}` : formatINR(dayNet);
+
+        const rowsHtml = dayTxs.map(tx => {
+          const cat = appState.categories.find(c => c.id === tx.categoryId) || { emoji: "✨", name: "Other", color: "zinc" };
+          const colorObj = COLOR_PALETTE.find(p => p.id === cat.color) || COLOR_PALETTE[8];
+          const isCredit = tx.type === "credit";
+
+          return `
+            <div onclick="openEditTxModal('${tx.id}')" class="flex items-center justify-between p-3.5 active:bg-zinc-50 dark:active:bg-oledElevated/60 transition cursor-pointer">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-2xl ${colorObj.bg} flex items-center justify-center text-lg shrink-0">
+                  ${cat.emoji}
+                </div>
+                <div class="min-w-0">
+                  <p class="text-sm font-bold truncate">${escapeHTML(cat.name)}</p>
+                  <p class="text-xs text-zinc-500 dark:text-zinc-400 truncate">${tx.note ? escapeHTML(tx.note) : formatDisplayDate(tx.date)}</p>
+                </div>
+              </div>
+              <div class="text-right shrink-0 ml-2">
+                <p class="text-sm font-extrabold ${isCredit ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-900 dark:text-white"}">
+                  ${isCredit ? "+" : ""}${formatINR(tx.amount)}
+                </p>
+                ${isCredit ? '<span class="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">Credit</span>' : ""}
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        return `
+          <div>
+            <div class="flex items-center justify-between px-1 mb-1.5">
+              <span class="text-xs font-bold text-zinc-500 dark:text-zinc-400">${formatDisplayDate(dateISO)}</span>
+              <span class="text-xs font-semibold text-zinc-500 dark:text-zinc-400">${dayHeaderTotal}</span>
+            </div>
+            <div class="rounded-[20px] bg-white dark:bg-oledCard border border-zinc-200/80 dark:border-zinc-800/90 divide-y divide-zinc-100 dark:divide-zinc-800/80 overflow-hidden">
+              ${rowsHtml}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function openEditTxModal(txId) {
+      const tx = appState.transactions.find(t => t.id === txId);
+      if (!tx) return;
+
+      document.getElementById("editTxId").value = tx.id;
+      document.getElementById("editTxAmount").value = tx.amount;
+      document.getElementById("editTxType").value = tx.type;
+      document.getElementById("editTxDate").value = tx.date;
+      document.getElementById("editTxNote").value = tx.note || "";
+
+      const catSelect = document.getElementById("editTxCategory");
+      catSelect.innerHTML = appState.categories.map(c =>
+        `<option value="${c.id}" ${c.id === tx.categoryId ? "selected" : ""}>${c.emoji} ${escapeHTML(c.name)}</option>`
+      ).join("");
+
+      openModal("editTxModal");
+    }
+
+    function saveEditedTx() {
+      const id = document.getElementById("editTxId").value;
+      const amount = parseFloat(document.getElementById("editTxAmount").value);
+      if (isNaN(amount) || amount <= 0) {
+        showToast("Enter a valid positive amount", "⚠️");
+        return;
+      }
+
+      const idx = appState.transactions.findIndex(t => t.id === id);
+      if (idx === -1) return;
+
+      appState.transactions[idx] = {
+        ...appState.transactions[idx],
+        amount: Math.round(amount * 100) / 100,
+        type: document.getElementById("editTxType").value,
+        categoryId: document.getElementById("editTxCategory").value,
+        date: document.getElementById("editTxDate").value || appState.transactions[idx].date,
+        note: document.getElementById("editTxNote").value.trim()
+      };
+
+      saveState();
+      closeModal("editTxModal");
+      refreshAllViews();
+      showToast("Transaction updated", "✓");
+    }
+
+    function deleteEditedTx() {
+      const id = document.getElementById("editTxId").value;
+      appState.transactions = appState.transactions.filter(t => t.id !== id);
+      saveState();
+      closeModal("editTxModal");
+      refreshAllViews();
+      showToast("Transaction deleted", "🗑️");
+    }
+
+    /*************************************************************************
+     * 7. ANALYTICS TAB (CYCLE PACE PROJECTION & CATEGORY DRILL-DOWN)
+     *************************************************************************/
+    function changeAnalyticsCycle(delta) {
+      if (uiState.analyticsCycleOffset + delta > 0) return;
+      uiState.analyticsCycleOffset += delta;
+      renderAnalyticsTab();
+    }
+
+    function renderAnalyticsTab() {
+      const offset = uiState.analyticsCycleOffset;
+      const bounds = getCycleBounds(offset);
+      const txs = getTransactionsInRange(bounds.startISO, bounds.endISO);
+
+      document.getElementById("analyticsCycleTitle").textContent =
+        offset === 0 ? "Current Cycle" : offset === -1 ? "Previous Cycle" : `${Math.abs(offset)} Cycles Ago`;
+      document.getElementById("analyticsCycleRange").textContent = bounds.label;
+      document.getElementById("analyticsNextCycleBtn").disabled = offset === 0;
+
+      const netSpent = computeNetSpend(txs);
+      const budget = appState.budget || 15000;
+      const remaining = budget - netSpent;
+      const pct = budget > 0 ? Math.min(100, Math.max(0, (netSpent / budget) * 100)) : 0;
+
+      document.getElementById("analyticsSpent").textContent = (netSpent < 0 ? "+" : "") + formatINR(netSpent);
+      document.getElementById("analyticsBudget").textContent = formatINR(budget);
+
+      const bar = document.getElementById("analyticsProgressBar");
+      bar.style.width = `${pct}%`;
+      bar.className = netSpent > budget
+        ? "h-full bg-rose-500 rounded-full transition-all duration-300"
+        : "h-full bg-zinc-900 dark:bg-emerald-400 rounded-full transition-all duration-300";
+
+      const remEl = document.getElementById("analyticsRemaining");
+      remEl.textContent = remaining >= 0 ? formatINR(remaining) : `-${formatINR(Math.abs(remaining))}`;
+      remEl.className = remaining >= 0
+        ? "text-sm font-bold mt-0.5 text-emerald-600 dark:text-emerald-400"
+        : "text-sm font-bold mt-0.5 text-rose-600 dark:text-rose-400";
+
+      // Days calculation for Pace & Projections
+      const msPerDay = 86400000;
+      const totalDays = Math.max(1, Math.round((bounds.end - bounds.start) / msPerDay));
+      const now = new Date();
+      const elapsedDays = offset === 0
+        ? Math.min(totalDays, Math.max(1, Math.floor((now - bounds.start) / msPerDay) + 1))
+        : totalDays;
+      const daysLeft = offset === 0 ? Math.max(1, totalDays - elapsedDays + 1) : 0;
+
+      const dailyAvg = Math.max(0, netSpent / elapsedDays);
+      const safePace = offset === 0 ? Math.max(0, remaining / daysLeft) : 0;
+
+      document.getElementById("analyticsDailyAvg").textContent = `${formatINR(Math.round(dailyAvg))}/d`;
+      document.getElementById("analyticsSafePace").textContent = offset === 0 ? `${formatINR(Math.round(safePace))}/d` : "Ended";
+
+      // Month-end spending pace projection
+      const projBox = document.getElementById("paceProjectionBox");
+      const projText = document.getElementById("paceProjectionText");
+
+      if (txs.length === 0) {
+        projBox.className = "rounded-2xl bg-zinc-100 dark:bg-oledElevated px-3.5 py-2.5 flex items-start gap-2.5";
+        projText.textContent = "No expenses logged in this cycle yet.";
+      } else if (offset < 0) {
+        const diff = budget - netSpent;
+        projBox.className = diff >= 0
+          ? "rounded-2xl bg-emerald-500/10 border border-emerald-500/20 px-3.5 py-2.5 flex items-start gap-2.5"
+          : "rounded-2xl bg-rose-500/10 border border-rose-500/20 px-3.5 py-2.5 flex items-start gap-2.5";
+        projText.innerHTML = diff >= 0
+          ? `You finished this cycle <strong>${formatINR(diff)} under budget</strong> at an average of ${formatINR(Math.round(dailyAvg))}/day.`
+          : `You finished this cycle <strong>${formatINR(Math.abs(diff))} over budget</strong> at an average of ${formatINR(Math.round(dailyAvg))}/day.`;
+      } else {
+        const projectedTotal = dailyAvg * totalDays;
+        const projectedDiff = budget - projectedTotal;
+        if (projectedDiff >= 0) {
+          projBox.className = "rounded-2xl bg-emerald-500/10 border border-emerald-500/20 px-3.5 py-2.5 flex items-start gap-2.5";
+          projText.innerHTML = `At your current <strong>${formatINR(Math.round(dailyAvg))}/day</strong> pace, you'll finish <strong>${formatINR(Math.round(projectedDiff))} under budget</strong>.`;
+        } else {
+          projBox.className = "rounded-2xl bg-rose-500/10 border border-rose-500/20 px-3.5 py-2.5 flex items-start gap-2.5";
+          projText.innerHTML = `At your current <strong>${formatINR(Math.round(dailyAvg))}/day</strong> pace, you'll finish <strong>${formatINR(Math.round(Math.abs(projectedDiff)))} over budget</strong>.`;
+        }
+      }
+
+      // Category Breakdown
+      const catListEl = document.getElementById("analyticsCategoryList");
+      const catTotals = {};
+      txs.forEach(tx => {
+        const signed = tx.type === "credit" ? -tx.amount : tx.amount;
+        catTotals[tx.categoryId] = (catTotals[tx.categoryId] || 0) + signed;
+      });
+
+      const entries = Object.entries(catTotals)
+        .map(([catId, total]) => ({
+          cat: appState.categories.find(c => c.id === catId) || { id: catId, emoji: "✨", name: "Other", color: "zinc" },
+          total
+        }))
+        .filter(item => item.total !== 0)
+        .sort((a, b) => b.total - a.total);
+
+      if (!entries.length) {
+        catListEl.innerHTML = `<p class="text-xs text-zinc-400 text-center py-4">No category activity for this cycle.</p>`;
+        return;
+      }
+
+      const positiveSum = entries.reduce((sum, item) => sum + Math.max(0, item.total), 0) || 1;
+
+      catListEl.innerHTML = entries.map(item => {
+        const colorObj = COLOR_PALETTE.find(p => p.id === item.cat.color) || COLOR_PALETTE[8];
+        const sharePct = item.total > 0 ? Math.round((item.total / positiveSum) * 100) : 0;
+
+        return `
+          <div onclick="openCategoryDrilldown('${item.cat.id}')" class="cursor-pointer group active:scale-[0.99] transition">
+            <div class="flex items-center justify-between text-xs mb-1">
+              <div class="flex items-center gap-2">
+                <span class="text-base">${item.cat.emoji}</span>
+                <span class="font-bold">${escapeHTML(item.cat.name)}</span>
+                <span class="text-zinc-400 font-medium">${sharePct}%</span>
+              </div>
+              <span class="font-extrabold ${item.total < 0 ? "text-emerald-600 dark:text-emerald-400" : ""}">
+                ${item.total < 0 ? "+" : ""}${formatINR(item.total)}
+              </span>
+            </div>
+            <div class="w-full h-2 bg-zinc-100 dark:bg-zinc-800 rounded-full overflow-hidden">
+              <div class="h-full rounded-full transition-all duration-300" style="width: ${Math.max(4, sharePct)}%; background-color: ${colorObj.hex}"></div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function openCategoryDrilldown(catId) {
+      const bounds = getCycleBounds(uiState.analyticsCycleOffset);
+      const txs = getTransactionsInRange(bounds.startISO, bounds.endISO)
+        .filter(t => t.categoryId === catId)
+        .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
+
+      const cat = appState.categories.find(c => c.id === catId) || { emoji: "✨", name: "Other" };
+      const net = computeNetSpend(txs);
+
+      document.getElementById("drillEmoji").textContent = cat.emoji;
+      document.getElementById("drillTitle").textContent = cat.name;
+      document.getElementById("drillSubtitle").textContent = `${txs.length} entries • ${net < 0 ? "+" : ""}${formatINR(net)} (${bounds.label})`;
+
+      const list = document.getElementById("drillList");
+      list.innerHTML = txs.map(tx => `
+        <div onclick="closeModal('drilldownModal'); openEditTxModal('${tx.id}')" class="flex items-center justify-between p-3 rounded-2xl bg-zinc-50 dark:bg-oledElevated/70 cursor-pointer">
+          <div>
+            <p class="text-xs font-bold">${tx.note ? escapeHTML(tx.note) : escapeHTML(cat.name)}</p>
+            <p class="text-[11px] text-zinc-500">${formatDisplayDate(tx.date)}</p>
+          </div>
+          <span class="text-sm font-extrabold ${tx.type === "credit" ? "text-emerald-600 dark:text-emerald-400" : ""}">
+            ${tx.type === "credit" ? "+" : ""}${formatINR(tx.amount)}
+          </span>
+        </div>
+      `).join("");
+
+      openModal("drilldownModal");
+    }
+
+    /*************************************************************************
+     * 8. SETTINGS, CATEGORY MANAGER & CSV / JSON DATA PORTABILITY
+     *************************************************************************/
+    function renderSettingsTab() {
+      document.getElementById("settingsBudgetInput").value = appState.budget;
+
+      const daySelect = document.getElementById("settingsCycleDaySelect");
+      if (!daySelect.options.length) {
+        for (let d = 1; d <= 28; d++) {
+          const suffix = (d === 1 || d === 21) ? "st" : (d === 2 || d === 22) ? "nd" : (d === 3 || d === 23) ? "rd" : "th";
+          const opt = document.createElement("option");
+          opt.value = d;
+          opt.textContent = `${d}${suffix} of every month`;
+          daySelect.appendChild(opt);
+        }
+      }
+      daySelect.value = appState.cycleStartDay;
+
+      // Render Categories List
+      const list = document.getElementById("settingsCategoryList");
+      list.innerHTML = appState.categories.map(cat => {
+        const colorObj = COLOR_PALETTE.find(p => p.id === cat.color) || COLOR_PALETTE[8];
+        return `
+          <div class="py-2.5 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <span class="w-8 h-8 rounded-xl ${colorObj.bg} flex items-center justify-center text-base">${cat.emoji}</span>
+              <span class="text-xs font-bold">${escapeHTML(cat.name)}</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button onclick="openCategoryModal('${cat.id}')" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-oledElevated text-[11px] font-semibold">Edit</button>
+              ${appState.categories.length > 1 ? `<button onclick="deleteCategory('${cat.id}')" class="px-2.5 py-1 rounded-lg text-rose-500 text-[11px] font-semibold">Remove</button>` : ""}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function saveBudgetSettings() {
+      const val = parseFloat(document.getElementById("settingsBudgetInput").value);
+      const day = parseInt(document.getElementById("settingsCycleDaySelect").value, 10);
+
+      if (!isNaN(val) && val >= 0) {
+        appState.budget = Math.round(val);
+      }
+      if (!isNaN(day) && day >= 1 && day <= 28) {
+        appState.cycleStartDay = day;
+      }
+
+      saveState();
+      refreshAllViews();
+      showToast("Budget & cycle saved", "✓");
+    }
+
+    function openCategoryModal(catId = null) {
+      const existing = catId ? appState.categories.find(c => c.id === catId) : null;
+      document.getElementById("categoryModalTitle").textContent = existing ? "Edit Category" : "New Category";
+      document.getElementById("catEditId").value = existing ? existing.id : "";
+      document.getElementById("catEmojiInput").value = existing ? existing.emoji : "🧋";
+      document.getElementById("catNameInput").value = existing ? existing.name : "";
+      uiState.selectedModalColor = existing ? existing.color : "orange";
+
+      renderColorSwatches();
+      openModal("categoryModal");
+    }
+
+    function renderColorSwatches() {
+      const row = document.getElementById("colorPickerRow");
+      row.innerHTML = COLOR_PALETTE.map(c => `
+        <button type="button" onclick="uiState.selectedModalColor='${c.id}'; renderColorSwatches();"
+          class="w-7 h-7 rounded-full transition ${uiState.selectedModalColor === c.id ? "ring-2 ring-offset-2 ring-zinc-900 dark:ring-white dark:ring-offset-oledCard scale-110" : "opacity-80"}"
+          style="background-color: ${c.hex}">
+        </button>
+      `).join("");
+    }
+
+    function saveCategory() {
+      const id = document.getElementById("catEditId").value;
+      const emoji = (document.getElementById("catEmojiInput").value || "✨").trim();
+      const name = document.getElementById("catNameInput").value.trim();
+
+      if (!name) {
+        showToast("Please enter a category name", "⚠️");
+        return;
+      }
+
+      if (id) {
+        const idx = appState.categories.findIndex(c => c.id === id);
+        if (idx !== -1) {
+          appState.categories[idx] = { ...appState.categories[idx], emoji, name, color: uiState.selectedModalColor };
+        }
+      } else {
+        const newCat = {
+          id: "cat_" + Date.now(),
+          emoji,
+          name,
+          color: uiState.selectedModalColor
+        };
+        appState.categories.push(newCat);
+        uiState.selectedCategoryId = newCat.id;
+      }
+
+      saveState();
+      closeModal("categoryModal");
+      refreshAllViews();
+      showToast(id ? "Category updated" : "Category added", emoji);
+    }
+
+    function deleteCategory(catId) {
+      if (appState.categories.length <= 1) return;
+      appState.categories = appState.categories.filter(c => c.id !== catId);
+      if (uiState.selectedCategoryId === catId) {
+        uiState.selectedCategoryId = appState.categories[0].id;
+      }
+      saveState();
+      refreshAllViews();
+      showToast("Category removed", "🗑️");
+    }
+
+    function exportCSV(scope) {
+      let txs = appState.transactions;
+      let filename = "tappy-expenses-all.csv";
+
+      if (scope === "cycle") {
+        const bounds = getCycleBounds(0);
+        txs = getTransactionsInRange(bounds.startISO, bounds.endISO);
+        filename = `tappy-cycle-${bounds.startISO}-to-${bounds.endISO}.csv`;
+      }
+
+      if (!txs.length) {
+        showToast("No transactions to export", "⚠️");
+        return;
+      }
+
+      const headers = ["Date", "Type", "Category", "Amount_INR", "Signed_Amount_INR", "Note"];
+      const rows = txs.map(tx => {
+        const cat = appState.categories.find(c => c.id === tx.categoryId);
+        const signed = tx.type === "credit" ? -tx.amount : tx.amount;
+        return [
+          tx.date,
+          tx.type,
+          `"${(cat ? cat.name : "Other").replace(/"/g, '""')}"`,
+          tx.amount,
+          signed,
+          `"${(tx.note || "").replace(/"/g, '""')}"`
+        ].join(",");
+      });
+
+      const csvContent = [headers.join(","), ...rows].join("\n");
+      downloadBlob(csvContent, filename, "text/csv;charset=utf-8;");
+      showToast("CSV exported", "📄");
+    }
+
+    function exportJSON() {
+      const payload = JSON.stringify(appState, null, 2);
+      const dateStr = getLocalISODate(new Date());
+      downloadBlob(payload, `tappy-backup-${dateStr}.json`, "application/json");
+      showToast("JSON backup downloaded", "💾");
+    }
+
+    function importJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!Array.isArray(parsed.transactions) || !Array.isArray(parsed.categories)) {
+            throw new Error("Invalid backup file");
+          }
+          appState = {
+            budget: typeof parsed.budget === "number" ? parsed.budget : 15000,
+            cycleStartDay: typeof parsed.cycleStartDay === "number" ? parsed.cycleStartDay : 1,
+            theme: parsed.theme || appState.theme,
+            categories: parsed.categories,
+            transactions: parsed.transactions
+          };
+          saveState();
+          applyTheme();
+          refreshAllViews();
+          showToast(`Restored ${appState.transactions.length} entries`, "✓");
+        } catch (err) {
+          showToast("Invalid JSON backup file", "⚠️");
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = "";
+    }
+
+    function downloadBlob(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function loadSampleData() {
+      const now = new Date();
+      const d = (daysAgo) => {
+        const dt = new Date(now);
+        dt.setDate(dt.getDate() - daysAgo);
+        return getLocalISODate(dt);
+      };
+
+      const samples = [
+        { amount: 45, type: "expense", categoryId: "cat_food", date: d(0), note: "Masala chai & bun maska" },
+        { amount: 180, type: "expense", categoryId: "cat_travel", date: d(0), note: "Auto to Metro station" },
+        { amount: 260, type: "expense", categoryId: "cat_coffee", date: d(1), note: "Iced Vietnamese cold brew" },
+        { amount: 1450, type: "expense", categoryId: "cat_grocery", date: d(1), note: "Blinkit weekly veggies & eggs" },
+        { amount: 320, type: "credit", categoryId: "cat_food", date: d(2), note: "Split dinner refund from Rahul" },
+        { amount: 640, type: "expense", categoryId: "cat_food", date: d(2), note: "Biryani & kebabs" },
+        { amount: 2200, type: "expense", categoryId: "cat_gym", date: d(3), note: "Whey protein & creatine" },
+        { amount: 499, type: "expense", categoryId: "cat_bills", date: d(4), note: "Jio 5G prepaid recharge" },
+        { amount: 850, type: "expense", categoryId: "cat_ent", date: d(5), note: "IMAX movie tickets" },
+        { amount: 1799, type: "expense", categoryId: "cat_shopping", date: d(6), note: "Linen overshirt" }
+      ];
+
+      samples.forEach((s, idx) => {
+        appState.transactions.push({
+          ...s,
+          id: "sample_" + Date.now() + "_" + idx,
+          createdAt: Date.now() - idx * 10000
+        });
+      });
+
+      saveState();
+      refreshAllViews();
+      showToast("Sample Indian expenses loaded!", "✨");
+    }
+
+    function confirmClearAllData() {
+      document.getElementById("confirmTitle").textContent = "Reset All Data?";
+      document.getElementById("confirmMessage").textContent = "This will permanently delete all your logged expenses and custom settings from this device.";
+      const btn = document.getElementById("confirmActionBtn");
+      btn.onclick = () => {
+        appState.transactions = [];
+        appState.categories = [...DEFAULT_CATEGORIES];
+        appState.budget = 15000;
+        appState.cycleStartDay = 1;
+        uiState.selectedCategoryId = appState.categories[0].id;
+        saveState();
+        closeModal("confirmModal");
+        refreshAllViews();
+        showToast("All data reset", "🗑️");
+      };
+      openModal("confirmModal");
+    }
+
+    /*************************************************************************
+     * 9. NAVIGATION, BUDGET HEADER, MODALS & THEME
+     *************************************************************************/
+    function switchTab(tabName) {
+      triggerHaptic();
+      uiState.activeTab = tabName;
+      const tabs = ["log", "history", "analytics", "settings"];
+
+      tabs.forEach(t => {
+        const panel = document.getElementById(`tab-${t}`);
+        const navBtn = document.getElementById(`nav-${t}`);
+        if (t === tabName) {
+          panel.classList.remove("hidden");
+          navBtn.className = "nav-btn flex flex-col items-center gap-0.5 py-1 px-3 rounded-xl transition text-zinc-900 dark:text-white";
+        } else {
+          panel.classList.add("hidden");
+          navBtn.className = "nav-btn flex flex-col items-center gap-0.5 py-1 px-3 rounded-xl transition text-zinc-400 dark:text-zinc-500 hover:text-zinc-600";
+        }
+      });
+
+      if (tabName === "history") renderHistoryTab();
+      if (tabName === "analytics") renderAnalyticsTab();
+      if (tabName === "settings") renderSettingsTab();
+    }
+
+    function updateBudgetOverview() {
+      const bounds = getCycleBounds(0);
+      document.getElementById("headerCycleLabel").textContent = `Cycle: ${bounds.label}`;
+
+      const cycleTxs = getTransactionsInRange(bounds.startISO, bounds.endISO);
+      const netSpent = computeNetSpend(cycleTxs);
+      const budget = appState.budget || 15000;
+      const remaining = budget - netSpent;
+      const pct = budget > 0 ? Math.min(100, Math.max(0, (netSpent / budget) * 100)) : 0;
+
+      document.getElementById("logSpentText").textContent = formatINR(Math.max(0, netSpent));
+      document.getElementById("logBudgetText").textContent = formatINR(budget);
+
+      const remBadge = document.getElementById("logRemainingBadge");
+      const bar = document.getElementById("logBudgetBar");
+
+      if (remaining >= 0) {
+        remBadge.textContent = `${formatINR(remaining)} left`;
+        remBadge.className = "font-semibold text-emerald-600 dark:text-emerald-400";
+        bar.className = "h-full bg-zinc-900 dark:bg-emerald-400 rounded-full transition-all duration-300";
+      } else {
+        remBadge.textContent = `${formatINR(Math.abs(remaining))} over`;
+        remBadge.className = "font-semibold text-rose-600 dark:text-rose-400";
+        bar.className = "h-full bg-rose-500 rounded-full transition-all duration-300";
+      }
+      bar.style.width = `${pct}%`;
+    }
+
+    function refreshAllViews() {
+      updateBudgetOverview();
+      renderCategoryStrip();
+      renderDatePills();
+      renderAmountDisplay();
+      if (uiState.activeTab === "history") renderHistoryTab();
+      if (uiState.activeTab === "analytics") renderAnalyticsTab();
+      if (uiState.activeTab === "settings") renderSettingsTab();
+    }
+
+    function openShortcutModal() {
+      const baseUrl = window.location.origin + window.location.pathname;
+      document.getElementById("quickUrlBox").value = `${baseUrl}?quick=1`;
+      document.getElementById("autoUrlBox").value = `${baseUrl}?amount=150&category=Food&note=Chai&auto=1`;
+      openModal("shortcutModal");
+    }
+
+    function copyText(inputId) {
+      const el = document.getElementById(inputId);
+      el.select();
+      el.setSelectionRange(0, 99999);
+      try {
+        document.execCommand("copy");
+        showToast("Shortcut URL copied!", "📋");
+      } catch (e) {
+        showToast("Select and copy URL manually", "ℹ️");
+      }
+    }
+
+    function openModal(id) {
+      document.getElementById(id).classList.remove("hidden");
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add("hidden");
+    }
+
+    let toastTimer = null;
+    function showToast(msg, icon = "✓") {
+      const toast = document.getElementById("toast");
+      document.getElementById("toastMessage").textContent = msg;
+      document.getElementById("toastIcon").textContent = icon;
+      toast.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add("hidden");
+      }, 2400);
+    }
+
+    function toggleTheme() {
+      appState.theme = appState.theme === "dark" ? "light" : "dark";
+      saveState();
+      applyTheme();
+    }
+
+    function applyTheme() {
+      const html = document.documentElement;
+      const meta = document.getElementById("themeColorMeta");
+      if (appState.theme === "dark") {
+        html.classList.add("dark");
+        meta.setAttribute("content", "#000000");
+      } else {
+        html.classList.remove("dark");
+        meta.setAttribute("content", "#FAFAFA");
+      }
+    }
+
+    function escapeHTML(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    // Physical Keyboard Support (for Desktop testing)
+    document.addEventListener("keydown", (e) => {
+      if (document.activeElement && ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
+      if (uiState.activeTab !== "log") return;
+
+      if (e.key >= "0" && e.key <= "9") {
+        pressKey(e.key);
+      } else if (e.key === ".") {
+        pressKey(".");
+      } else if (e.key === "Backspace") {
+        pressBackspace();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        submitTransaction();
+      }
+    });
+
+    // Boot Application
+    window.addEventListener("DOMContentLoaded", () => {
+      loadState();
+      applyTheme();
+      handleDeepLinkParams();
+      switchTab("log");
+      refreshAllViews();
+    });
+  </script>
+</body>
+</html>
